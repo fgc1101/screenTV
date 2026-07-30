@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android TV 桌面 banner(320x180 语义),用矢量绘制避免打包位图 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path
+        android:fillColor="#1A2233"
+        android:pathData="M0,0h320v180h-320z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#EDF1F7"
+        android:strokeWidth="6"
+        android:pathData="M60,55 h90 a5,5 0 0 1 5,5 v55 a5,5 0 0 1 -5,5 h-90 a5,5 0 0 1 -5,-5 v-55 a5,5 0 0 1 5,-5 z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#3E7BFA"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:pathData="M78,102 a24,24 0 0 1 24,-24" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#3E7BFA"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:pathData="M78,84 a42,42 0 0 1 42,-42" />
+    <path
+        android:fillColor="#3E7BFA"
+        android:pathData="M78,102 m-5,0 a5,5 0 1 0 10,0 a5,5 0 1 0 -10,0" />
+    <!-- 右侧三条装饰线代表"极简" -->
+    <path
+        android:fillColor="#EDF1F7"
+        android:pathData="M190,70 h70 v8 h-70z" />
+    <path
+        android:fillColor="#6E7A8A"
+        android:pathData="M190,88 h52 v8 h-52z" />
+    <path
+        android:fillColor="#3E7BFA"
+        android:pathData="M190,106 h60 v8 h-60z" />
+</vector>

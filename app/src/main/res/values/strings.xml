@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">极简投屏</string>
+    <string name="waiting_cast">等待投屏…</string>
+    <string name="hint_how_to">在手机视频 App 中点击「投屏 / TV」按钮,选择下方设备</string>
+    <string name="notif_channel_name">投屏服务</string>
+    <string name="notif_running">投屏服务运行中,等待手机投屏</string>
+    <string name="rotated_fmt">已旋转 %1$d°</string>
+    <string name="scale_mode_stretch">铺满(拉伸)</string>
+    <string name="scale_mode_fit">等比适应</string>
+    <string name="scale_mode_crop">等比裁剪</string>
+    <string name="buffering">加载中…</string>
+    <string name="play_error">播放失败,请在手机上重新投屏</string>
+    <string name="casting_from">正在投屏</string>
+</resources>
