@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "com.gc.castscreen"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.gc.castscreen"
