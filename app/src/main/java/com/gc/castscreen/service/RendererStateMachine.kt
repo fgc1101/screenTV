@@ -180,7 +180,13 @@ class RendererStateMachine(
             val commands = playerCommands
             if (commands != null) {
                 action(commands)
-            } else if (startUiIfAbsent) {
+            } else if (startUiIfAbsent && state != TransportState.STOPPED) {
+                // 竞态守卫:SetAVTransportURI 的 mainHandler.post 排队期间,用户可能
+                // 已经按 Back(走 onStop → onPlayerDetached → state=STOPPED)。此时这个
+                // 延迟 Runnable 才执行,playerCommands==null 且 startUiIfAbsent==true,
+                // 不加守卫就会再次 launchPlayerUi,把用户刚关掉的播放页又顶起来。
+                // state==STOPPED 即"用户明确离开",跳过重启;手机端若真要重投会再发
+                // SetAVTransportURI,把 state 推回 TRANSITIONING。
                 launchPlayerUi()
                 // PlayerActivity onCreate 后会主动从状态机读取当前 URI 起播,命令无需排队
             }

@@ -96,8 +96,13 @@ class PlayerController(
     }
 
     fun setSource(uri: String) {
-        if (uri == currentUri && player.mediaItemCount > 0) {
-            // 同源重复 SetAVTransportURI:不重置,直接 play
+        val sameUri = uri == currentUri && player.mediaItemCount > 0
+        val canResume = player.playbackState == Player.STATE_READY
+            || player.playbackState == Player.STATE_BUFFERING
+        if (sameUri && canResume) {
+            // 同源且仍可恢复(READY/BUFFERING)→ 不重置,直接 play。
+            // 若已 STATE_ENDED(自然播完)或 STATE_IDLE(从未起播),即便同 URI 也必须
+            // 重新 setMediaItem + prepare,否则 controller.play() 会作用在已耗尽的 item 上。
             return
         }
         currentUri = uri

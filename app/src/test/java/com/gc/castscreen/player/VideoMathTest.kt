@@ -86,4 +86,108 @@ class VideoMathTest {
         // 旋转后高方向覆盖 = s * 1920 = 3413 > 屏幕高 1080 ✓ (上下溢出裁掉)
         assertEquals(16f / 9f, s, 0.001f)
     }
+
+    // ---------- mapPoint(角点映射) ----------
+    //
+    // 目的:回归 C1(final-review #C1)——验证 VideoTransformer 构造的矩阵
+    // `T(+c)·R·S·T(-c)` 确实是"绕视频中心 c 先缩放再旋转",即对任意点 p:
+    //   M·p = c + R·S·(p − c)
+    // 若误把 post/pre 方向搞反(像 reviewer 那样当成 `R(p+c)−c`),这些角点会
+    // 整体翻到负坐标,测试立刻挂。
+    //
+    // 注意:mapPoint 返回仍在"视频纹理坐标系"(把 c 加回去),与 VideoTransformer
+    // 实际构造的矩阵逐点一致;TextureView 再通过自身 layout 把纹理贴到 view 区域。
+    // 下面用独立算出的期望值(c + R·S·(p−c))逐点比对。
+
+    private fun assertPointEquals(
+        expectedX: Float, expectedY: Float,
+        actual: Pair<Float, Float>,
+        eps: Float = 0.01f
+    ) {
+        assertEquals(expectedX, actual.first, eps)
+        assertEquals(expectedY, actual.second, eps)
+    }
+
+    // Case A:rotation=0,视频 16x9,view 16x9 → 恒等(s=1,R=I)
+    @Test fun mapPoint_rotation0_identity_corners() {
+        val (mx, my) = VideoMath.mapPoint(0, 16f, 9f, 16f, 9f, 0f, 0f)
+        assertPointEquals(0f, 0f, mx to my)
+        val (mx2, my2) = VideoMath.mapPoint(0, 16f, 9f, 16f, 9f, 16f, 9f)
+        assertPointEquals(16f, 9f, mx2 to my2)
+        val (mx3, my3) = VideoMath.mapPoint(0, 16f, 9f, 16f, 9f, 8f, 4.5f)
+        assertPointEquals(8f, 4.5f, mx3 to my3)
+    }
+
+    // Case B:rotation=90,视频 16x9,view 16x9 → s=16/9,绕 (8,4.5) 顺时针旋转 90°
+    // 独立算:对 (0,0),p−c=(−8,−4.5),S·(p−c)=(−128/9,−8),R90·=(−8, 128/9),
+    // 再 +c = (0, 4.5 + 128/9) ≈ (0, 18.72)
+    // 四个角映射到 x∈[0,16]、y∈[−9.72, 18.72],说明旋转后视频"竖起来"且高方向溢出
+    // 上下被裁,宽方向刚好贴满 view —— 即 computeScale 期望的铺满裁剪。
+    @Test fun mapPoint_rotation90_16x9_fills_width_overflows_height() {
+        val corners = listOf(
+            0f to 0f, 16f to 0f, 16f to 9f, 0f to 9f
+        )
+        val mapped = corners.map { (x, y) ->
+            VideoMath.mapPoint(90, 16f, 9f, 16f, 9f, x, y)
+        }
+        // 四角 x 落在 [0, 16],y 落在 [约 -9.72, 约 18.72]
+        val xs = mapped.map { it.first }
+        val ys = mapped.map { it.second }
+        assertEquals(0f, xs.min(), 0.01f)
+        assertEquals(16f, xs.max(), 0.01f)
+        assertEquals(-9.72f, ys.min(), 0.01f)
+        assertEquals(18.72f, ys.max(), 0.01f)
+        // 逐点核对(独立算)
+        assertPointEquals(0f, 18.72f, mapped[0])     // (0,0)
+        assertPointEquals(0f, -9.72f, mapped[1])     // (16,0)
+        assertPointEquals(16f, -9.72f, mapped[2])    // (16,9)
+        assertPointEquals(16f, 18.72f, mapped[3])    // (0,9)
+        // 视频中心不动
+        val (cx, cy) = VideoMath.mapPoint(90, 16f, 9f, 16f, 9f, 8f, 4.5f)
+        assertPointEquals(8f, 4.5f, cx to cy)
+    }
+
+    // Case C:rotation=0,视频 4x3,view 16x9 → s=4(按宽铺满),绕 (2,1.5) 放大 4 倍
+    // 独立算:对 (0,0),p−c=(−2,−1.5),S·= (−8,−6),R0·=(−8,−6),+c=(−6,−4.5)
+    // 即纹理被放大后左上角跑到 view 左上角之外,正好被裁;右下角 (4,3)→(10,7.5)
+    @Test fun mapPoint_rotation0_4x3_in_16x9_centers_and_overflows() {
+        val p00 = VideoMath.mapPoint(0, 4f, 3f, 16f, 9f, 0f, 0f)
+        assertPointEquals(-6f, -4.5f, p00)
+        val p43 = VideoMath.mapPoint(0, 4f, 3f, 16f, 9f, 4f, 3f)
+        assertPointEquals(10f, 7.5f, p43)
+        // 视频中心映射到 view 中心(8, 4.5)
+        val pCenter = VideoMath.mapPoint(0, 4f, 3f, 16f, 9f, 2f, 1.5f)
+        assertPointEquals(2f, 1.5f, pCenter)
+        // 不变性:四个角的 x 必然覆盖 [viewW 之外的部分],中点保持中心
+        // (这里只校验数学,TextureView 的 layout 负责把纹理贴满 view)
+    }
+
+    // Case D:rotation=180,任意视频 → 绕中心点对称(中心不动)
+    @Test fun mapPoint_rotation180_center_fixed_corners_symmetric() {
+        val (cx, cy) = VideoMath.mapPoint(180, 16f, 9f, 16f, 9f, 8f, 4.5f)
+        assertPointEquals(8f, 4.5f, cx to cy)
+        // (0,0) 与 (16,9) 对中心对称
+        val p00 = VideoMath.mapPoint(180, 16f, 9f, 16f, 9f, 0f, 0f)
+        val p169 = VideoMath.mapPoint(180, 16f, 9f, 16f, 9f, 16f, 9f)
+        assertPointEquals(p169.first, p169.second, (16f - p00.first) to (9f - p00.second))
+    }
+
+    // Case E:rotation=270 与 rotation=90 把四角映射到同一个外接矩形
+    // (只是四角到外接矩形四角的配对顺序不同),即 scale 相同、bbox 相同 —— 这正是
+    // computeScale 里 270 与 90 scale 相等的几何对应。
+    @Test fun mapPoint_rotation270_same_bbox_as_90() {
+        val corners = listOf(0f to 0f, 16f to 0f, 16f to 9f, 0f to 9f)
+        val b90 = corners.map { VideoMath.mapPoint(90, 16f, 9f, 16f, 9f, it.first, it.second) }
+        val b270 = corners.map { VideoMath.mapPoint(270, 16f, 9f, 16f, 9f, it.first, it.second) }
+        val xs90 = b90.map { it.first }.sorted(); val ys90 = b90.map { it.second }.sorted()
+        val xs270 = b270.map { it.first }.sorted(); val ys270 = b270.map { it.second }.sorted()
+        // bbox 完全一致(逐项排序后比对)
+        for (i in 0 until 4) {
+            assertEquals(xs90[i], xs270[i], 0.01f)
+            assertEquals(ys90[i], ys270[i], 0.01f)
+        }
+        // 中心不动
+        val (cx, cy) = VideoMath.mapPoint(270, 16f, 9f, 16f, 9f, 8f, 4.5f)
+        assertPointEquals(8f, 4.5f, cx to cy)
+    }
 }
