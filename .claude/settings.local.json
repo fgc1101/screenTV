@@ -1,9 +1,0 @@
-{
-  "permissions": {
-    "allow": [
-      "Bash(git init *)",
-      "Bash(git add *)",
-      "Bash(git -c user.name=\"castscreen\" -c user.email=\"dev@local\" commit -m \"chore: initial commit with DLNA stack skeleton\")"
-    ]
-  }
-}

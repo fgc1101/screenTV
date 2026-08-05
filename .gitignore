@@ -7,3 +7,6 @@ local.properties
 captures/
 .externalNativeBuild/
 .cxx/
+
+# Claude Code 本地配置(不进仓库)
+.claude/
