@@ -45,7 +45,11 @@ class DlnaService : Service() {
         }
     )
 
-    val volume: VolumeController = VolumeController(this)
+    // 字段初始化器在 Service 构造期执行,此时 attachBaseContext 尚未调用,
+    // mBase 为 null,任何 Context 调用(如 getSystemService)都会 NPE。
+    // 凡是要 Context 的组件,统一 lateinit,挪到 onCreate() 里实例化。
+    lateinit var volume: VolumeController
+        private set
 
     private val gena: GenaSubscriptionManager = GenaSubscriptionManager(
         initialEventBodyProvider = { key ->
@@ -59,18 +63,10 @@ class DlnaService : Service() {
     )
 
     private val avtHandler = AvTransportHandler(stateMachine)
-    private val rcsHandler = RenderingControlHandler(volume)
+    private lateinit var rcsHandler: RenderingControlHandler
     private val cmsHandler = ConnectionManagerHandler()
 
-    private val httpServer = DmrHttpServer(
-        context = this,
-        uuid = CastApp.instance.deviceUuid,
-        friendlyName = CastApp.instance.deviceName,
-        avtHandler = avtHandler,
-        rcsHandler = rcsHandler,
-        cmsHandler = cmsHandler,
-        gena = gena
-    )
+    private lateinit var httpServer: DmrHttpServer
 
     private var ssdp: SsdpServer? = null
     private var multicastLock: WifiManager.MulticastLock? = null
@@ -81,6 +77,18 @@ class DlnaService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        // attachBaseContext 已在 onCreate 之前由框架调用,this 现在是有效 Context
+        volume = VolumeController(this)
+        rcsHandler = RenderingControlHandler(volume)
+        httpServer = DmrHttpServer(
+            context = this,
+            uuid = CastApp.instance.deviceUuid,
+            friendlyName = CastApp.instance.deviceName,
+            avtHandler = avtHandler,
+            rcsHandler = rcsHandler,
+            cmsHandler = cmsHandler,
+            gena = gena
+        )
         ensureChannel()
         startForegroundCompat()
         wireEvents()

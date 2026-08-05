@@ -70,7 +70,9 @@ class PlayerActivity : Activity() {
         }
 
         override fun onStop() {
+            // 手机端关闭投屏(发 Stop)→ 退出播放页,回待机页;不再停在最后一帧
             controller?.stop()
+            if (!isFinishing) finish()
         }
 
         override fun onSeekTo(positionMs: Long) {

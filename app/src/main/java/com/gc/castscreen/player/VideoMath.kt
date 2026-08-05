@@ -1,10 +1,11 @@
 package com.gc.castscreen.player
 
 /**
- * 旋转 + 铺满裁剪的纯算数部分。无 Android 依赖,便于 JVM 单测。
+ * 旋转 + 等比适配(contain)的纯算数部分。无 Android 依赖,便于 JVM 单测。
  *
- * "铺满裁剪"语义:让视频(旋转后)的短边贴满屏幕对应边,长边溢出部分被裁掉,
- * 既不留黑边也不显示不全。
+ * "等比适配"语义:让视频(旋转后)整体放入 view 内,短边贴满、长边方向留黑边,
+ * 不裁剪、不变形。横屏 16:9 视频在 16:9 TV 上正好铺满;
+ * 竖屏 9:16 视频在 16:9 TV 上居中显示,左右黑边。
  */
 object VideoMath {
 
@@ -15,7 +16,8 @@ object VideoMath {
     }
 
     /**
-     * 计算"铺满裁剪"所需的整体缩放因子。
+     * 计算"等比适配 contain"所需的整体缩放因子:取两个方向的较小值,
+     * 保证视频旋转后整体放入 view(短边贴满,长边方向留黑边)。
      *
      * @param rotation 已归一化到 [0, 360) 的角度;调用者应先过 [normalize]
      * @param videoW 视频原始宽
@@ -32,33 +34,43 @@ object VideoMath {
         val logicalH = if (rotated) videoW else videoH
         val scaleX = viewW / logicalW
         val scaleY = viewH / logicalH
-        return maxOf(scaleX, scaleY)
+        return minOf(scaleX, scaleY)
     }
 
     /**
-     * 把视频坐标系下的点 [pointX],[pointY] 经"旋转 + 铺满裁剪"后映射到视频纹理坐标系。
-     * 与 [android.graphics.Matrix] 的语义一致,可在纯 JVM 下测试。
+     * 把 view 空间下的点 ([px], [py]) 经"撤销默认拉伸 + 缩放 + 旋转 + 中心对齐"
+     * 后映射到 view 空间下的新位置。与 [android.graphics.Matrix.setPolyToPoly]
+     * 在 VideoTransformer 中构造的矩阵逐点等价,用于纯 JVM 单测互相回归。
      *
-     * 这与 [VideoTransformer.apply] 构造的矩阵 `T(+c) · R · S · T(-c)` 逐点等价:
-     * `M·p = c + R(r) · S(s) · (p - c)`,即"绕视频中心 c 先缩放再旋转"。返回点仍在
-     * 视频纹理坐标系(TextureView 通过自身 layout 把纹理贴到 view 区域)。
+     * 数学推导:
+     *   - TextureView 默认行为 D:把视频 buffer 拉伸成 view 尺寸(viewW x viewH)
+     *   - setTransform(M) 的渲染语义:view 像素 P_final 显示 M^-1(P_final) 处的默认内容
+     *   - 期望的最终效果:视频经过"缩放 + 绕中心旋转 r + 平移到 view 中心"
+     *   - 解出 M = T(viewCenter) · R(r) · S(scale) · T(-videoCenter) · D^-1
      *
-     * 注:[android.graphics.Matrix.postRotate] 在 y 轴向下的屏幕坐标里是顺时针旋转,
-     * 数学上等价 `(x,y) → (x·cosθ + y·sinθ, -x·sinθ + y·cosθ)`。
+     * 即对 view 点 p:
+     *   M·p = viewCenter + R(r) · S(scale) · (D^-1(p) − videoCenter)
+     *
+     * 其中 D^-1(p) = (p.x · videoW/viewW, p.y · videoH/viewH)。
      */
-    fun mapPoint(
+    fun mapCorner(
         rotation: Int,
         videoW: Float, videoH: Float,
         viewW: Float, viewH: Float,
-        pointX: Float, pointY: Float
+        px: Float, py: Float
     ): Pair<Float, Float> {
         val r = normalize(rotation)
         val s = computeScale(r, videoW, videoH, viewW, viewH)
-        val cx = videoW / 2f
-        val cy = videoH / 2f
-        // M·p = c + R(r) · S(s) · (p - c)
-        val dx = (pointX - cx) * s
-        val dy = (pointY - cy) * s
+        // 1. 撤销默认拉伸:view → video 像素
+        var x = px * videoW / viewW
+        var y = py * videoH / viewH
+        // 2. 平移使视频中心到原点
+        x -= videoW / 2f
+        y -= videoH / 2f
+        // 3. 缩放
+        x *= s
+        y *= s
+        // 4. 旋转(绕原点;Matrix.postRotate 在 y 向下的屏幕坐标里是顺时针)
         val cosR: Float
         val sinR: Float
         when (r) {
@@ -72,10 +84,9 @@ object VideoMath {
                 sinR = Math.sin(rad).toFloat()
             }
         }
-        // Android Matrix postRotate uses clockwise rotation in screen coords (y-down),
-        // which is mathematically: (x,y) → (x·cos + y·sin, -x·sin + y·cos)
-        val rx = dx * cosR + dy * sinR
-        val ry = -dx * sinR + dy * cosR
-        return (cx + rx) to (cy + ry)
+        val rx = x * cosR + y * sinR
+        val ry = -x * sinR + y * cosR
+        // 5. 平移到 view 中心
+        return (viewW / 2f + rx) to (viewH / 2f + ry)
     }
 }
